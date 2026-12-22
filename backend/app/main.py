@@ -1,0 +1,21 @@
+﻿from fastapi import FastAPI
+
+from backend.app.api.routes.health import router as health_router
+
+
+app = FastAPI(
+    title="Twiggy Genie API",
+    description="Backend API for the Twiggy Genie food ordering assistant.",
+    version="0.1.0",
+)
+
+
+@app.get("/", tags=["System"])
+async def root() -> dict[str, str]:
+    return {
+        "service": "twiggy-genie-api",
+        "message": "Twiggy Genie API is running",
+    }
+
+
+app.include_router(health_router)
