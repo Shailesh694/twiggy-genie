@@ -1,4 +1,4 @@
-﻿"""Password hashing, bearer token creation and authentication."""
+"""Password hashing, bearer token creation and authentication."""
 
 import hashlib
 import secrets
@@ -56,9 +56,11 @@ def create_access_token(db: Session, user: User) -> tuple[str, datetime]:
     return raw_token, expires_at
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
+def _authenticate_bearer(
+    credentials: HTTPAuthorizationCredentials | None,
+    db: Session,
+    *,
+    allow_evaluation: bool,
 ) -> User:
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -80,17 +82,61 @@ def get_current_user(
         .where(ApiToken.token_hash == token_hash)
     )
 
+    if token is None:
+        raise unauthorized
+
+    user = token.user
+
     if (
-        token is None
-        or token.token_type != TokenType.USER.value
-        or token.revoked_at is not None
+        token.revoked_at is not None
         or token.expires_at <= now
-        or not token.user.is_active
-        or token.user.account_type != "REGISTERED"
+        or user is None
+        or not user.is_active
     ):
+        raise unauthorized
+
+    registered_identity = (
+        token.token_type == TokenType.USER.value
+        and user.account_type == "REGISTERED"
+    )
+
+    evaluation_identity = (
+        allow_evaluation
+        and token.token_type == TokenType.EVALUATION.value
+        and user.account_type == "EVALUATION"
+    )
+
+    if not (registered_identity or evaluation_identity):
         raise unauthorized
 
     token.last_used_at = now
     db.commit()
 
-    return token.user
+    return user
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticate registered users for normal account APIs."""
+    return _authenticate_bearer(
+        credentials,
+        db,
+        allow_evaluation=False,
+    )
+
+
+def get_current_principal(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticate registered or evaluation identities for MCP tools.
+
+    Normal account APIs must continue using get_current_user instead.
+    """
+    return _authenticate_bearer(
+        credentials,
+        db,
+        allow_evaluation=True,
+    )
