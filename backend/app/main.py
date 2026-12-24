@@ -1,6 +1,7 @@
 ﻿from fastapi import FastAPI
 
 from backend.app.api.routes.health import router as health_router
+from backend.app.api.routes.auth import router as auth_router
 
 
 app = FastAPI(
@@ -19,3 +20,4 @@ async def root() -> dict[str, str]:
 
 
 app.include_router(health_router)
+app.include_router(auth_router)
