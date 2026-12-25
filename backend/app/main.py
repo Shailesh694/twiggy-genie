@@ -4,6 +4,8 @@ from backend.app.api.routes.health import router as health_router
 from backend.app.api.routes.auth import router as auth_router
 from backend.app.api.routes.profile import router as profile_router
 from backend.app.api.routes.evaluation import router as evaluation_router
+from backend.app.api.routes.restaurants import router as restaurants_router
+from backend.app.api.routes.menu import router as menu_router
 
 
 app = FastAPI(
@@ -25,3 +27,5 @@ app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(profile_router)
 app.include_router(evaluation_router)
+app.include_router(restaurants_router)
+app.include_router(menu_router)
