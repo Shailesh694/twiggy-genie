@@ -1,6 +1,17 @@
 ﻿"""Central registry for all SQLAlchemy models."""
 
 from backend.app.models.restaurant import Restaurant
+from backend.app.models.cart import Cart, CartItem, CartStatus
+from backend.app.models.orders import (
+    ConfirmationStage,
+    ConfirmationStatus,
+    Order,
+    OrderConfirmation,
+    OrderEventSource,
+    OrderItem,
+    OrderStatus,
+    OrderStatusEvent,
+)
 from backend.app.models.dish import Dish, VegType, AllergenInfoStatus
 from backend.app.models.allergen import (
     AllergenCatalog,
@@ -21,6 +32,17 @@ from backend.app.models.identity import (
 
 __all__ = [
     "Restaurant",
+    "Cart",
+    "CartItem",
+    "CartStatus",
+    "OrderStatusEvent",
+    "OrderStatus",
+    "OrderItem",
+    "OrderEventSource",
+    "OrderConfirmation",
+    "Order",
+    "ConfirmationStatus",
+    "ConfirmationStage",
     "Dish",
     "VegType",
     "AllergenInfoStatus",

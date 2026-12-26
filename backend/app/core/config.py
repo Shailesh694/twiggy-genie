@@ -1,5 +1,6 @@
-﻿from pathlib import Path
+from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -19,6 +20,9 @@ class Settings(BaseSettings):
     postgres_password: str
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5432
+
+    # Simulated minutes per real minute; 60 means one simulated minute per real second.
+    sim_speed: float = Field(default=60.0, gt=0.0, le=3600.0)
 
     @property
     def database_url(self) -> URL:
