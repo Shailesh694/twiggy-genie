@@ -715,32 +715,54 @@ def place_order(
     db: Session,
     user: User,
     *,
-    restaurant_id: str,
-    confirmation_token: str,
+    restaurant_id: str | None = None,
+    confirmation_token: str | None = None,
+    confirmation_id: UUID | None = None,
     high_value_acknowledged: bool = False,
 ) -> PlaceOrderResponse:
-    """Consume a preview token and place an order exactly once.
-
-    For totals above INR 2,000, the first call records primary confirmation and
-    returns AWAITING_HIGH_VALUE_ACK. A separate subsequent call must carry
-    high_value_acknowledged=true to create the order.
-    """
+    """Consume a user-bound preview confirmation and place an order."""
     try:
+        if (confirmation_id is None) == (confirmation_token is None):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Provide exactly one confirmation identifier.",
+            )
+
+        if confirmation_id is None and not restaurant_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Restaurant ID is required for token-based confirmation.",
+            )
+
         locked_user = _lock_and_refresh_user(db, user.id)
-        token_hash = hashlib.sha256(
-            confirmation_token.encode("utf-8")
-        ).hexdigest()
-        confirmation = db.scalar(
-            select(OrderConfirmation)
-            .where(
-                OrderConfirmation.user_id == locked_user.id,
+
+        confirmation_query = select(OrderConfirmation).where(
+            OrderConfirmation.user_id == locked_user.id,
+        )
+
+        if confirmation_id is not None:
+            confirmation_query = confirmation_query.where(
+                OrderConfirmation.id == confirmation_id,
+            )
+            if restaurant_id is not None:
+                confirmation_query = confirmation_query.where(
+                    OrderConfirmation.restaurant_id == restaurant_id,
+                )
+        else:
+            token_hash = hashlib.sha256(
+                confirmation_token.encode("utf-8")
+            ).hexdigest()
+
+            confirmation_query = confirmation_query.where(
                 OrderConfirmation.restaurant_id == restaurant_id,
                 OrderConfirmation.token_hash == token_hash,
             )
-            .with_for_update()
+
+        confirmation = db.scalar(
+            confirmation_query.with_for_update()
         )
         if confirmation is None:
-            raise _not_found("Order confirmation token not found.")
+            raise _not_found("Order confirmation not found.")
 
         if confirmation.status != ConfirmationStatus.PENDING.value:
             raise HTTPException(

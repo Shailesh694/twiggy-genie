@@ -299,7 +299,9 @@ async def test_mcp_exposes_exactly_eight_tools_and_valid_schemas(mcp_url):
     assert "restaurant_id" in schemas["get_menu"]
     assert "mode" in schemas["add_to_cart"]
     assert "replace_cart" in schemas["add_to_cart"]
-    assert "confirmation_token" in schemas["place_order"]
+    assert "confirmation_id" in schemas["place_order"]
+    assert "confirmation_token" not in schemas["place_order"]
+    assert "restaurant_id" not in schemas["place_order"]
 
 
 @pytest.mark.anyio
@@ -682,15 +684,15 @@ async def test_mcp_complete_order_workflow_and_cancelled_tracking(
 
         preview_data = preview.data
         assert preview_data["restaurant_id"] == restaurant_id
-        assert preview_data["confirmation_token"].startswith("tg_confirm_")
+        assert preview_data["confirmation_id"]
+        assert "confirmation_token" not in preview_data
         assert preview_data["total_amount"] == dish["price"]
         assert preview_data["requires_high_value_acknowledgement"] is False
 
         placed = await client.call_tool(
             "place_order",
             {
-                "restaurant_id": restaurant_id,
-                "confirmation_token": preview_data["confirmation_token"],
+                "confirmation_id": preview_data["confirmation_id"],
             },
         )
         assert not placed.is_error
@@ -757,8 +759,7 @@ async def test_mcp_high_value_order_requires_distinct_second_acknowledgement(
         first = await client.call_tool(
             "place_order",
             {
-                "restaurant_id": restaurant_id,
-                "confirmation_token": preview_data["confirmation_token"],
+                "confirmation_id": preview_data["confirmation_id"],
                 "high_value_acknowledged": False,
             },
         )
@@ -770,8 +771,7 @@ async def test_mcp_high_value_order_requires_distinct_second_acknowledgement(
         second = await client.call_tool(
             "place_order",
             {
-                "restaurant_id": restaurant_id,
-                "confirmation_token": preview_data["confirmation_token"],
+                "confirmation_id": preview_data["confirmation_id"],
                 "high_value_acknowledged": True,
             },
         )
@@ -793,3 +793,428 @@ async def test_mcp_high_value_order_requires_distinct_second_acknowledgement(
         )
         assert not cancelled.is_error
         assert cancelled.data["status"] == "CANCELLED"
+
+@pytest.mark.anyio
+async def test_mcp_confirmation_id_cannot_be_used_by_another_user(
+    mcp_url,
+    evaluation_identity,
+    second_evaluation_identity,
+):
+    # User A creates a cart and obtains an order confirmation ID.
+    async with Client(
+        make_transport(mcp_url, evaluation_identity["token"])
+    ) as user_a:
+        restaurant_id, dish, quantity = await find_open_eligible_dish(user_a)
+
+        added = await user_a.call_tool(
+            "add_to_cart",
+            {
+                "restaurant_id": restaurant_id,
+                "dish_id": dish["id"],
+                "quantity": quantity,
+                "mode": "add",
+            },
+        )
+        assert not added.is_error
+
+        preview = await user_a.call_tool(
+            "preview_order",
+            {"restaurant_id": restaurant_id},
+        )
+        assert not preview.is_error
+
+        confirmation_id = preview.data["confirmation_id"]
+        assert confirmation_id
+        assert "confirmation_token" not in preview.data
+
+    # User B must not be able to use User A's confirmation ID.
+    async with Client(
+        make_transport(mcp_url, second_evaluation_identity["token"])
+    ) as user_b:
+        error = await expect_tool_error(
+            user_b,
+            "place_order",
+            {"confirmation_id": confirmation_id},
+        )
+
+    assert "not found" in error.lower()
+
+@pytest.mark.anyio
+async def test_agent_executes_authenticated_mcp_search_and_persists_history(
+    mcp_url,
+    evaluation_identity,
+    monkeypatch,
+):
+    from backend.app.agent import service as agent_service
+    from backend.app.agent.providers import ProviderResponse
+    from backend.app.core.config import settings
+    from backend.app.database.session import SessionLocal
+    from backend.app.models.conversation import (
+        Conversation,
+        ConversationMessage,
+        ToolExecution,
+    )
+    from backend.app.models.identity import User
+
+    # Point the agent MCP client to the real test server.
+    monkeypatch.setattr(settings, "mcp_server_url", mcp_url)
+
+    provider_responses = [
+        ProviderResponse(
+            provider="gemini",
+            model="integration-test-model",
+            message={
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "agent-search-call-001",
+                        "type": "function",
+                        "function": {
+                            "name": "search_restaurants",
+                            "arguments": (
+                                '{"city":"Pune","limit":2}'
+                            ),
+                        },
+                    }
+                ],
+            },
+            usage=None,
+        ),
+        ProviderResponse(
+            provider="groq",
+            model="integration-test-fallback",
+            message={
+                "role": "assistant",
+                "content": "I searched for restaurants in Pune.",
+            },
+            usage=None,
+        ),
+    ]
+
+    provider_calls = []
+
+    async def fake_complete_chat(messages, tools=None, **kwargs):
+        available_names = {
+            item["function"]["name"] for item in (tools or [])
+        }
+
+        assert "search_restaurants" in available_names
+        assert "place_order" not in available_names
+        assert "get_menu" in available_names
+
+        provider_calls.append(messages)
+
+        assert provider_responses, "Unexpected extra provider call."
+        return provider_responses.pop(0)
+
+    monkeypatch.setattr(
+        agent_service,
+        "complete_chat",
+        fake_complete_chat,
+    )
+
+    with SessionLocal() as db:
+        user = db.get(User, evaluation_identity["user_id"])
+        assert user is not None
+
+        result = await agent_service.run_chat_turn(
+            db,
+            user,
+            evaluation_identity["token"],
+            message="Find restaurants in Pune.",
+        )
+
+        conversation_id = result["conversation_id"]
+
+        assert result["message"] == (
+            "I searched for restaurants in Pune."
+        )
+        assert result["created"] is True
+        assert result["tool_events"] == [
+            {
+                "tool": "search_restaurants",
+                "status": "SUCCEEDED",
+            }
+        ]
+        assert len(provider_calls) == 2
+        assert provider_responses == []
+
+        conversation = db.get(Conversation, conversation_id)
+        assert conversation is not None
+        assert conversation.user_id == user.id
+
+        messages = db.scalars(
+            select(ConversationMessage)
+            .where(
+                ConversationMessage.conversation_id == conversation_id
+            )
+            .order_by(ConversationMessage.sequence)
+        ).all()
+
+        assert [item.role for item in messages] == [
+            "user",
+            "assistant",
+            "tool",
+            "assistant",
+        ]
+
+        assert messages[1].tool_calls is not None
+        assert messages[2].tool_name == "search_restaurants"
+        assert messages[3].content == result["message"]
+
+        executions = db.scalars(
+            select(ToolExecution).where(
+                ToolExecution.conversation_id == conversation_id
+            )
+        ).all()
+
+        assert len(executions) == 1
+        assert executions[0].tool_name == "search_restaurants"
+        assert executions[0].status == "SUCCEEDED"
+        assert executions[0].result is not None
+@pytest.mark.anyio
+@pytest.mark.parametrize("high_value", [False, True])
+async def test_agent_order_confirmation_workflow(
+    mcp_url,
+    evaluation_identity,
+    monkeypatch,
+    high_value,
+):
+    import json
+
+    from backend.app.agent import service as agent_service
+    from backend.app.agent.providers import ProviderResponse
+    from backend.app.core.config import settings
+    from backend.app.database.session import SessionLocal
+    from backend.app.models.conversation import (
+        ConversationMessage,
+        ToolExecution,
+    )
+    from backend.app.models.identity import User
+    from backend.app.models.orders import Order
+
+    monkeypatch.setattr(settings, "mcp_server_url", mcp_url)
+
+    # Reuse the existing helper to select a valid dish.
+    async with Client(
+        make_transport(mcp_url, evaluation_identity["token"])
+    ) as client:
+        restaurant_id, dish, quantity = await find_open_eligible_dish(
+            client,
+            high_value=high_value,
+        )
+
+    def tool_response(call_id, name, arguments):
+        return ProviderResponse(
+            provider="gemini",
+            model="order-integration-test",
+            message={
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": call_id,
+                        "type": "function",
+                        "function": {
+                            "name": name,
+                            "arguments": json.dumps(arguments),
+                        },
+                    }
+                ],
+            },
+            usage=None,
+        )
+
+    responses = [
+        tool_response(
+            "agent-add-001",
+            "add_to_cart",
+            {
+                "restaurant_id": restaurant_id,
+                "dish_id": dish["id"],
+                "quantity": quantity,
+                "mode": "add",
+            },
+        ),
+        tool_response(
+            "agent-preview-001",
+            "preview_order",
+            {"restaurant_id": restaurant_id},
+        ),
+        ProviderResponse(
+            provider="groq",
+            model="order-integration-fallback",
+            message={
+                "role": "assistant",
+                "content": (
+                    "Your order preview is ready. "
+                    "Please review the total and confirm."
+                ),
+            },
+            usage=None,
+        ),
+    ]
+
+    async def fake_complete_chat(messages, tools=None, **kwargs):
+        available = {
+            item["function"]["name"] for item in (tools or [])
+        }
+        assert "place_order" not in available
+
+        assert responses, "Unexpected additional model request."
+        return responses.pop(0)
+
+    monkeypatch.setattr(
+        agent_service,
+        "complete_chat",
+        fake_complete_chat,
+    )
+
+    with SessionLocal() as db:
+        user = db.get(User, evaluation_identity["user_id"])
+        assert user is not None
+
+        # Step 1: Add to cart and generate a real MCP order preview.
+        preview_result = await agent_service.run_chat_turn(
+            db,
+            user,
+            evaluation_identity["token"],
+            message="Add this dish and prepare my order preview.",
+        )
+
+        conversation_id = preview_result["conversation_id"]
+
+        assert preview_result["created"] is True
+        assert [event["tool"] for event in preview_result["tool_events"]] == [
+            "add_to_cart",
+            "preview_order",
+        ]
+        assert responses == []
+
+        # Regression: an unrelated tool call must not lose the pending preview.
+        responses.extend([
+            tool_response(
+                "agent-view-cart-001",
+                "view_cart",
+                {"restaurant_id": restaurant_id},
+            ),
+            ProviderResponse(
+                provider="groq",
+                model="cart-review-integration-test",
+                message={
+                    "role": "assistant",
+                    "content": "Here is your current cart. You can confirm when ready.",
+                },
+                usage=None,
+            ),
+        ])
+
+        cart_review = await agent_service.run_chat_turn(
+            db,
+            user,
+            evaluation_identity["token"],
+            conversation_id=conversation_id,
+            message="Show me my cart again before I confirm.",
+        )
+
+        assert [event["tool"] for event in cart_review["tool_events"]] == [
+            "view_cart",
+        ]
+        assert responses == []
+
+        preview_execution = db.scalar(
+            select(ToolExecution)
+            .where(
+                ToolExecution.conversation_id == conversation_id,
+                ToolExecution.tool_name == "preview_order",
+                ToolExecution.status == "SUCCEEDED",
+            )
+            .order_by(ToolExecution.created_at.desc())
+        )
+
+        assert preview_execution is not None
+        assert preview_execution.result["confirmation_id"]
+
+        # Step 2: First distinct user confirmation.
+        first_confirmation = await agent_service.run_chat_turn(
+            db,
+            user,
+            evaluation_identity["token"],
+            conversation_id=conversation_id,
+            message="Yes",
+        )
+
+        assert first_confirmation["tool_events"][0]["tool"] == "place_order"
+
+        first_execution = db.scalar(
+            select(ToolExecution)
+            .where(
+                ToolExecution.conversation_id == conversation_id,
+                ToolExecution.tool_name == "place_order",
+            )
+            .order_by(ToolExecution.created_at.desc())
+        )
+
+        assert first_execution is not None
+        assert first_execution.status == "SUCCEEDED"
+
+        if high_value:
+            assert first_execution.result["state"] == (
+                "AWAITING_HIGH_VALUE_ACK"
+            )
+            assert len(
+                db.scalars(
+                    select(Order).where(Order.user_id == user.id)
+                ).all()
+            ) == 0
+
+            # Step 3: A separate user turn supplies the second acknowledgement.
+            second_confirmation = await agent_service.run_chat_turn(
+                db,
+                user,
+                evaluation_identity["token"],
+                conversation_id=conversation_id,
+                message="Yes",
+            )
+
+            assert second_confirmation["tool_events"][0]["tool"] == "place_order"
+
+            latest_execution = db.scalar(
+                select(ToolExecution)
+                .where(
+                    ToolExecution.conversation_id == conversation_id,
+                    ToolExecution.tool_name == "place_order",
+                )
+                .order_by(ToolExecution.created_at.desc())
+            )
+
+            assert latest_execution is not None
+            assert latest_execution.arguments["high_value_acknowledged"] is True
+            assert latest_execution.result["state"] == "PLACED"
+
+        else:
+            assert first_execution.result["state"] == "PLACED"
+
+        orders = db.scalars(
+            select(Order).where(Order.user_id == user.id)
+        ).all()
+
+        assert len(orders) == 1
+
+        messages = db.scalars(
+            select(ConversationMessage)
+            .where(
+                ConversationMessage.conversation_id == conversation_id
+            )
+            .order_by(ConversationMessage.sequence)
+        ).all()
+
+        assert any(
+            row.tool_name == "preview_order" for row in messages
+        )
+        assert any(
+            row.tool_name == "place_order" for row in messages
+        )
+        assert messages[-1].role == "assistant"
+        assert "placed successfully" in messages[-1].content.lower()

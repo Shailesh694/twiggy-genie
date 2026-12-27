@@ -5,4 +5,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+node_modules/
+dist/
+opencode-debug.log
 dataset/

@@ -29,6 +29,11 @@ from backend.app.models.identity import (
     UserAllergen,
     UserProfile,
 )
+from backend.app.models.conversation import (
+    Conversation,
+    ConversationMessage,
+    ToolExecution,
+)
 
 __all__ = [
     "Restaurant",
@@ -58,4 +63,7 @@ __all__ = [
     "User",
     "UserAllergen",
     "UserProfile",
+    "Conversation",
+    "ConversationMessage",
+    "ToolExecution",
 ]

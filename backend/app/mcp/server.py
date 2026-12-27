@@ -58,6 +58,8 @@ Ordering workflow:
 - Use preview_order before attempting to place an order.
 - Present the preview's restaurant, items, quantities, delivery address,
   subtotal, total, and expiry to the user.
+- Use the confirmation_id returned by preview_order when calling place_order.
+- Never request, expose, or invent a confirmation token.
 - Do not call place_order until the user explicitly confirms that preview.
 - If place_order returns AWAITING_HIGH_VALUE_ACK, explain that a second
   distinct confirmation is required for an order above INR 2,000.
@@ -153,6 +155,29 @@ def _execute_authenticated(
     finally:
         db.close()
 
+def _create_mcp_order_preview(
+    db: Session,
+    user: User,
+    *,
+    restaurant_id: str,
+    address_id: UUID | None,
+) -> dict[str, Any]:
+    """Return the order preview without exposing its secret confirmation token."""
+    preview = create_order_preview(
+        db,
+        user,
+        restaurant_id=restaurant_id,
+        address_id=address_id,
+    )
+
+    payload = _serialize_result(preview)
+
+    if not isinstance(payload, dict) or not payload.get("confirmation_id"):
+        raise ValueError("Invalid order preview response.")
+
+    payload.pop("confirmation_token", None)
+
+    return payload
 
 @mcp.tool
 def search_restaurants(
@@ -271,9 +296,9 @@ def preview_order(
     restaurant_id: Annotated[str, Field(pattern=r"^R[0-9]{3}$")],
     address_id: UUID | None = None,
 ) -> dict[str, Any]:
-    """Preview the cart and create a short-lived confirmation token."""
+    """Preview the cart and return a short-lived confirmation ID."""
     return _execute_authenticated(
-        lambda db, user: create_order_preview(
+        lambda db, user: _create_mcp_order_preview(
             db,
             user,
             restaurant_id=restaurant_id,
@@ -284,30 +309,18 @@ def preview_order(
 
 @mcp.tool
 def place_order(
-    restaurant_id: Annotated[str, Field(pattern=r"^R[0-9]{3}$")],
-    confirmation_token: Annotated[
-        str,
-        Field(
-            min_length=24,
-            max_length=128,
-            pattern=r"^tg_confirm_[A-Za-z0-9_-]+$",
-        ),
-    ],
+    confirmation_id: UUID,
     high_value_acknowledged: bool = False,
 ) -> dict[str, Any]:
-    """Place an order using a valid preview token and explicit user approval.
+    """Place an order using the authenticated user's valid preview confirmation ID.
 
-    For orders above INR 2,000, the first confirmed request records primary
-    confirmation. If the result is AWAITING_HIGH_VALUE_ACK, obtain a second
-    distinct user acknowledgement before retrying with
-    high_value_acknowledged=true.
+    Orders above INR 2,000 require a separate second acknowledgement.
     """
     return _execute_authenticated(
         lambda db, user: place_order_service(
             db,
             user,
-            restaurant_id=restaurant_id,
-            confirmation_token=confirmation_token,
+            confirmation_id=confirmation_id,
             high_value_acknowledged=high_value_acknowledged,
         )
     )

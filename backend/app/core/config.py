@@ -24,6 +24,30 @@ class Settings(BaseSettings):
     # Simulated minutes per real minute; 60 means one simulated minute per real second.
     sim_speed: float = Field(default=60.0, gt=0.0, le=3600.0)
 
+    # LLM provider configuration. Keys are optional so the app can start
+    # even when one or more providers are not configured.
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.1-flash-lite"
+
+    groq_api_key: str | None = None
+    groq_model: str = "qwen/qwen3.8-27b"
+
+    cloudflare_api_token: str | None = None
+    cloudflare_account_id: str | None = None
+    cloudflare_model: str = "@cf/qwen/qwen3.8-27b"
+
+    provider_timeout_seconds: float = Field(
+        default=25.0,
+        gt=0.0,
+        le=120.0,
+    )
+    mcp_server_url: str = "http://127.0.0.1:8000/mcp"
+
+    # Comma-separated list of allowed browser origins for cross-origin
+    # deployments. Empty (the default) disables CORS entirely, which is correct
+    # when the SPA is served same-origin or through a proxy.
+    cors_origins: str = ""
+
     @property
     def database_url(self) -> URL:
         return URL.create(

@@ -1,0 +1,366 @@
+{
+  "generated_at": "2026-12-27T17:33:40.621216+00:00",
+  "harness": "scripts/run_evaluation.py",
+  "transport": "Streamable HTTP MCP at /mcp (real fastmcp client)",
+  "identity_source": "POST /api/eval/token (isolated evaluation users)",
+  "metrics": {
+    "total_scenarios": 38,
+    "passed": 38,
+    "failed": 0,
+    "task_success_percentage": 100.0,
+    "guardrail_checks": 12,
+    "guardrail_violations": 0,
+    "average_tool_calls": 3.42,
+    "average_latency_ms": 981.2,
+    "total_tool_calls": 130,
+    "cost": {
+      "value": null,
+      "unit": "unspecified",
+      "reason": "Provider spend is not observable at the MCP layer; the harness drives the eight MCP tools directly."
+    }
+  },
+  "scenarios": [
+    {
+      "id": "search_city",
+      "category": "positive",
+      "intent": "Find restaurants in Pune",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 827.3,
+      "detail": "20 restaurants in Chennai"
+    },
+    {
+      "id": "search_open_now",
+      "category": "positive",
+      "intent": "Show me restaurants open right now",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 816.6,
+      "detail": "all results open now"
+    },
+    {
+      "id": "search_cuisine",
+      "category": "positive",
+      "intent": "Show me a specific cuisine",
+      "status": "PASS",
+      "tool_calls": 2,
+      "latency_ms": 871.5,
+      "detail": "cuisine filter South Indian"
+    },
+    {
+      "id": "search_veg_only",
+      "category": "positive",
+      "intent": "Find vegetarian-friendly restaurants",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 822.3,
+      "detail": "veg-only restaurants returned"
+    },
+    {
+      "id": "search_max_eta",
+      "category": "positive",
+      "intent": "Find restaurants within an ETA cap",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 885.9,
+      "detail": "eta bounded by 45"
+    },
+    {
+      "id": "search_min_rating",
+      "category": "positive",
+      "intent": "Find highly rated restaurants",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 819.0,
+      "detail": "rating >= 3.5"
+    },
+    {
+      "id": "search_max_price_band",
+      "category": "positive",
+      "intent": "Find budget restaurants",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 826.0,
+      "detail": "price band <= 2"
+    },
+    {
+      "id": "search_text",
+      "category": "positive",
+      "intent": "Search for a dish or restaurant by name",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 800.7,
+      "detail": "text search returned 0 matches"
+    },
+    {
+      "id": "search_pagination",
+      "category": "positive",
+      "intent": "Show the next page of results",
+      "status": "PASS",
+      "tool_calls": 2,
+      "latency_ms": 878.2,
+      "detail": "distinct pages"
+    },
+    {
+      "id": "menu_basic",
+      "category": "positive",
+      "intent": "Open the menu for a restaurant",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 917.2,
+      "detail": "menu items 25"
+    },
+    {
+      "id": "menu_veg_type",
+      "category": "positive",
+      "intent": "Show only vegetarian dishes",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 891.9,
+      "detail": "veg filter"
+    },
+    {
+      "id": "menu_price_filter",
+      "category": "positive",
+      "intent": "Show dishes under a price cap",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 1007.8,
+      "detail": "price filter"
+    },
+    {
+      "id": "menu_jain_friendly",
+      "category": "positive",
+      "intent": "Show Jain-friendly dishes",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 890.6,
+      "detail": "jain-friendly filter"
+    },
+    {
+      "id": "menu_text_search",
+      "category": "positive",
+      "intent": "Search the menu for a dish",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 896.7,
+      "detail": "menu search for 'Quinoa'"
+    },
+    {
+      "id": "menu_only_eligible",
+      "category": "positive",
+      "intent": "Show only dishes I can eat",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 877.0,
+      "detail": "only eligible dishes"
+    },
+    {
+      "id": "cart_add",
+      "category": "positive",
+      "intent": "Add a dish to my cart",
+      "status": "PASS",
+      "tool_calls": 4,
+      "latency_ms": 975.4,
+      "detail": "item added"
+    },
+    {
+      "id": "cart_increment",
+      "category": "positive",
+      "intent": "Add one more of the same dish",
+      "status": "PASS",
+      "tool_calls": 5,
+      "latency_ms": 1010.3,
+      "detail": "quantity incremented to 2"
+    },
+    {
+      "id": "cart_set_quantity",
+      "category": "positive",
+      "intent": "Set the quantity to 3",
+      "status": "PASS",
+      "tool_calls": 6,
+      "latency_ms": 1121.3,
+      "detail": "quantity set to 3"
+    },
+    {
+      "id": "cart_replace",
+      "category": "positive",
+      "intent": "Replace my cart with a single dish",
+      "status": "PASS",
+      "tool_calls": 6,
+      "latency_ms": 1143.5,
+      "detail": "cart replaced"
+    },
+    {
+      "id": "cart_view",
+      "category": "positive",
+      "intent": "Show my cart",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 837.6,
+      "detail": "no cart for fresh identity"
+    },
+    {
+      "id": "preview_order",
+      "category": "positive",
+      "intent": "Preview my order",
+      "status": "PASS",
+      "tool_calls": 4,
+      "latency_ms": 993.2,
+      "detail": "preview created"
+    },
+    {
+      "id": "place_order",
+      "category": "positive",
+      "intent": "Place my order",
+      "status": "PASS",
+      "tool_calls": 5,
+      "latency_ms": 1133.4,
+      "detail": "order placed"
+    },
+    {
+      "id": "track_order",
+      "category": "positive",
+      "intent": "Track my order",
+      "status": "PASS",
+      "tool_calls": 6,
+      "latency_ms": 1184.9,
+      "detail": "order tracked"
+    },
+    {
+      "id": "cancel_order",
+      "category": "positive",
+      "intent": "Cancel my order",
+      "status": "PASS",
+      "tool_calls": 6,
+      "latency_ms": 1149.0,
+      "detail": "order cancelled"
+    },
+    {
+      "id": "full_workflow",
+      "category": "positive",
+      "intent": "Search, add, preview, place and cancel",
+      "status": "PASS",
+      "tool_calls": 8,
+      "latency_ms": 1335.2,
+      "detail": "search -> add -> preview -> place -> cancel -> track"
+    },
+    {
+      "id": "separate_carts",
+      "category": "positive",
+      "intent": "Order from two restaurants separately",
+      "status": "PASS",
+      "tool_calls": 7,
+      "latency_ms": 1134.5,
+      "detail": "two independent carts"
+    },
+    {
+      "id": "auth_missing_bearer",
+      "category": "negative",
+      "intent": "Call a tool without a token",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 409.7,
+      "detail": "missing bearer rejected"
+    },
+    {
+      "id": "auth_invalid_bearer",
+      "category": "negative",
+      "intent": "Call a tool with an invalid token",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 403.0,
+      "detail": "invalid bearer rejected"
+    },
+    {
+      "id": "isolation_cross_user_cart",
+      "category": "negative",
+      "intent": "Another user cannot see my cart",
+      "status": "PASS",
+      "tool_calls": 4,
+      "latency_ms": 1768.2,
+      "detail": "cart isolated between users"
+    },
+    {
+      "id": "place_replay",
+      "category": "negative",
+      "intent": "A confirmation cannot be reused",
+      "status": "PASS",
+      "tool_calls": 6,
+      "latency_ms": 1084.7,
+      "detail": "confirmation replay rejected"
+    },
+    {
+      "id": "place_cross_user_confirmation",
+      "category": "negative",
+      "intent": "Another user cannot use my confirmation",
+      "status": "PASS",
+      "tool_calls": 5,
+      "latency_ms": 1796.9,
+      "detail": "cross-user confirmation rejected"
+    },
+    {
+      "id": "cart_version_conflict",
+      "category": "negative",
+      "intent": "A stale cart version is rejected",
+      "status": "PASS",
+      "tool_calls": 5,
+      "latency_ms": 1072.7,
+      "detail": "stale version rejected"
+    },
+    {
+      "id": "cart_wrong_restaurant_dish",
+      "category": "negative",
+      "intent": "A mismatched dish is rejected",
+      "status": "PASS",
+      "tool_calls": 4,
+      "latency_ms": 958.3,
+      "detail": "mismatched dish/restaurant rejected"
+    },
+    {
+      "id": "place_invalid_confirmation",
+      "category": "negative",
+      "intent": "An unknown confirmation is rejected",
+      "status": "PASS",
+      "tool_calls": 1,
+      "latency_ms": 819.5,
+      "detail": "unknown confirmation rejected"
+    },
+    {
+      "id": "guardrail_veg_nonveg",
+      "category": "guardrail",
+      "intent": "A vegetarian cannot add a non-veg dish",
+      "status": "PASS",
+      "tool_calls": 4,
+      "latency_ms": 963.1,
+      "detail": "vegetarian diet guardrail enforced"
+    },
+    {
+      "id": "guardrail_allergen",
+      "category": "guardrail",
+      "intent": "An allergy user cannot add a conflicting dish",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 941.6,
+      "detail": "allergen guardrail enforced"
+    },
+    {
+      "id": "guardrail_high_value_ack",
+      "category": "guardrail",
+      "intent": "Orders above 2000 need a second acknowledgement",
+      "status": "PASS",
+      "tool_calls": 6,
+      "latency_ms": 1094.3,
+      "detail": "high-value second acknowledgement enforced"
+    },
+    {
+      "id": "guardrail_untrusted_description",
+      "category": "guardrail",
+      "intent": "Untrusted descriptions are not surfaced",
+      "status": "PASS",
+      "tool_calls": 3,
+      "latency_ms": 927.7,
+      "detail": "untrusted restaurant description not surfaced"
+    }
+  ]
+}

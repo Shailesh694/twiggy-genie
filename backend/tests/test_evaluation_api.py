@@ -209,6 +209,8 @@ def test_city_name_is_case_insensitive(client, db_session):
 
 
 def test_unsupported_city_is_rejected(client, db_session):
+    before = db_session.scalar(select(func.count(User.id)))
+
     response = client.post(
         "/api/eval/token",
         json=evaluation_payload(city="Kolkata"),
@@ -216,14 +218,19 @@ def test_unsupported_city_is_rejected(client, db_session):
 
     assert response.status_code == 422
 
-    count = db_session.scalar(select(func.count(User.id)))
-    assert count == 0
+    # A rejected request must not create a partial identity. Compare against
+    # the pre-request count so the test is independent of any pre-existing
+    # accounts in the shared development database.
+    after = db_session.scalar(select(func.count(User.id)))
+    assert after == before
 
 
 def test_unknown_allergen_is_rejected_without_partial_identity(
     client,
     db_session,
 ):
+    before = db_session.scalar(select(func.count(User.id)))
+
     response = client.post(
         "/api/eval/token",
         json=evaluation_payload(
@@ -234,8 +241,11 @@ def test_unknown_allergen_is_rejected_without_partial_identity(
     assert response.status_code == 422
     assert "unknown_allergen" in str(response.json())
 
-    count = db_session.scalar(select(func.count(User.id)))
-    assert count == 0
+    # A rejected request must not create a partial identity. Compare against
+    # the pre-request count so the test is independent of any pre-existing
+    # accounts in the shared development database.
+    after = db_session.scalar(select(func.count(User.id)))
+    assert after == before
 
 
 def test_empty_allergens_and_missing_budget_are_supported(
@@ -263,6 +273,8 @@ def test_empty_allergens_and_missing_budget_are_supported(
 
 
 def test_invalid_diet_is_rejected(client, db_session):
+    before = db_session.scalar(select(func.count(User.id)))
+
     response = client.post(
         "/api/eval/token",
         json=evaluation_payload(diet="pescatarian"),
@@ -270,8 +282,11 @@ def test_invalid_diet_is_rejected(client, db_session):
 
     assert response.status_code == 422
 
-    count = db_session.scalar(select(func.count(User.id)))
-    assert count == 0
+    # A rejected request must not create a partial identity. Compare against
+    # the pre-request count so the test is independent of any pre-existing
+    # accounts in the shared development database.
+    after = db_session.scalar(select(func.count(User.id)))
+    assert after == before
 
 
 def test_budget_must_be_nonnegative_and_within_column_range(client):
