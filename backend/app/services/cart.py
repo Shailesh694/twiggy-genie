@@ -501,3 +501,161 @@ def clear_cart(
         )
 
     return response
+
+def mutate_cart_item(
+    db: Session,
+    user: User,
+    *,
+    restaurant_id: str,
+    dish_id: str,
+    quantity: int,
+    mode: str = "add",
+    replace_cart: bool = False,
+    version: int | None = None,
+) -> CartResponse:
+    """Atomically add, set, or replace cart contents with one dish."""
+    if mode not in {"add", "set"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Mode must be either 'add' or 'set'.",
+        )
+
+    if not 1 <= quantity <= MAX_CART_ITEM_QUANTITY:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Quantity must be between 1 and 99.",
+        )
+
+    _lock_user(db, user.id)
+    _get_restaurant(db, restaurant_id)
+
+    diet, allergens = get_profile_constraints(db, user)
+
+    dish = db.scalar(
+        select(Dish)
+        .options(selectinload(Dish.allergen_links))
+        .where(
+            Dish.id == dish_id,
+            Dish.restaurant_id == restaurant_id,
+        )
+    )
+
+    if dish is None:
+        raise _not_found("Dish not found in this restaurant.")
+
+    _validate_dish_for_user(dish, diet, allergens)
+
+    cart = _get_active_cart(
+        db,
+        user.id,
+        restaurant_id,
+        for_update=True,
+    )
+
+    if cart is None:
+        if version is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No active cart exists. Refresh before retrying.",
+            )
+
+        cart = Cart(
+            user_id=user.id,
+            restaurant_id=restaurant_id,
+            status=CartStatus.ACTIVE.value,
+            version=1,
+        )
+        db.add(cart)
+        db.flush()
+
+        db.add(
+            CartItem(
+                cart_id=cart.id,
+                dish_id=dish_id,
+                quantity=quantity,
+            )
+        )
+    else:
+        if (mode == "set" or replace_cart) and version is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "The current cart version is required for set "
+                    "and replace operations. View the cart first."
+                ),
+            )
+
+        if version is not None:
+            _check_version(cart, version)
+
+        if replace_cart:
+            # Delete and insert inside the same transaction.
+            db.execute(
+                delete(CartItem).where(CartItem.cart_id == cart.id)
+            )
+            db.add(
+                CartItem(
+                    cart_id=cart.id,
+                    dish_id=dish_id,
+                    quantity=quantity,
+                )
+            )
+        else:
+            item = db.scalar(
+                select(CartItem)
+                .where(
+                    CartItem.cart_id == cart.id,
+                    CartItem.dish_id == dish_id,
+                )
+                .with_for_update()
+            )
+
+            if mode == "add":
+                if item is None:
+                    db.add(
+                        CartItem(
+                            cart_id=cart.id,
+                            dish_id=dish_id,
+                            quantity=quantity,
+                        )
+                    )
+                else:
+                    new_quantity = item.quantity + quantity
+
+                    if new_quantity > MAX_CART_ITEM_QUANTITY:
+                        raise HTTPException(
+                            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail="A dish cannot exceed 99 units in one cart.",
+                        )
+
+                    item.quantity = new_quantity
+            else:
+                # Set mode performs an exact upsert.
+                if item is None:
+                    db.add(
+                        CartItem(
+                            cart_id=cart.id,
+                            dish_id=dish_id,
+                            quantity=quantity,
+                        )
+                    )
+                else:
+                    item.quantity = quantity
+
+        cart.version += 1
+
+    _commit_mutation(db)
+
+    response = get_cart(
+        db,
+        user,
+        restaurant_id=restaurant_id,
+    )
+
+    if response is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Cart could not be loaded after saving.",
+        )
+
+    return response

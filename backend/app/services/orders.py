@@ -721,7 +721,7 @@ def place_order(
 ) -> PlaceOrderResponse:
     """Consume a preview token and place an order exactly once.
 
-    For totals above ???2,000, the first call records primary confirmation and
+    For totals above INR 2,000, the first call records primary confirmation and
     returns AWAITING_HIGH_VALUE_ACK. A separate subsequent call must carry
     high_value_acknowledged=true to create the order.
     """

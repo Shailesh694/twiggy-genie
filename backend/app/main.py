@@ -8,9 +8,11 @@ from backend.app.api.routes.restaurants import router as restaurants_router
 from backend.app.api.routes.menu import router as menu_router
 from backend.app.api.routes.cart import router as cart_router
 from backend.app.api.routes.orders import router as orders_router
+from backend.app.mcp.server import mcp_http_app
 
 
 app = FastAPI(
+    lifespan=mcp_http_app.lifespan,
     title="Twiggy Genie API",
     description="Backend API for the Twiggy Genie food ordering assistant.",
     version="0.1.0",
@@ -33,3 +35,5 @@ app.include_router(restaurants_router)
 app.include_router(menu_router)
 app.include_router(cart_router)
 app.include_router(orders_router)
+
+app.mount("/mcp", mcp_http_app)
